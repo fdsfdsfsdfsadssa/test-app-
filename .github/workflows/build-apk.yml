@@ -11,18 +11,18 @@ jobs:
 
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Setup Java
-      uses: actions/setup-java@v3
+      uses: actions/setup-java@v4
       with:
         distribution: 'temurin'
-        java-version: '11'
+        java-version: '17' # تحديث الجافا ليتوافق مع الإصدارات الأحدث
 
     - name: Setup Node.js
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '20'
 
     - name: Install Cordova
       run: npm install -g cordova
@@ -33,10 +33,12 @@ jobs:
         cp index.html ps-app/www/
         cd ps-app
         cordova platform add android
-        cordova build android
+        # بناء الـ APK
+        cordova build android -- --packageType=apk
 
     - name: Upload APK
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4 # التحديث للإصدار الرابع المطلوب
       with:
         name: PS-Manager-APK
         path: ps-app/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+        if-no-files-found: error
