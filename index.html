@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>إدارة البلايستيشن</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 10px; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        h2, h3 { margin-top: 0; color: #333; }
+        input, select, button { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 16px; }
+        button { background-color: #007bff; color: white; border: none; font-weight: bold; }
+        button.danger { background-color: #dc3545; }
+        button.success { background-color: #28a745; }
+        .hidden { display: none; }
+        .session-card { border-right: 5px solid #007bff; background: #fff; padding: 15px; margin-bottom: 10px; border-radius: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .session-card.finished { border-color: #dc3545; background: #ffe6e6; }
+        .text-center { text-align: center; }
+        .flex { display: flex; gap: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="settingsScreen" class="card hidden">
+        <h2>إعدادات التطبيق</h2>
+        <label>سعر الساعة (بالجنيه/العملة):</label>
+        <input type="number" id="pricePerHour" placeholder="مثال: 20">
+        <button onclick="saveSettings()">حفظ والبدء</button>
+    </div>
+
+    <div id="startDayScreen" class="card hidden text-center">
+        <h2>يوم جديد</h2>
+        <p>لا يوجد يوم عمل مفتوح حالياً.</p>
+        <button class="success" onclick="startDay()">بدء يوم عمل جديد</button>
+    </div>
+
+    <div id="mainScreen" class="card hidden">
+        <div class="flex">
+            <button onclick="showNewOrderScreen()">+ طلب جديد</button>
+            <button class="danger" onclick="endDay()">إنهاء اليوم</button>
+        </div>
+        <h3>الأجهزة الحالية:</h3>
+        <div id="activeSessions"></div>
+    </div>
+
+    <div id="newOrderScreen" class="card hidden">
+        <h2>طلب جديد</h2>
+        <label>رقم الجهاز:</label>
+        <input type="number" id="deviceNum" placeholder="مثال: 1">
+        
+        <label>عدد الساعات:</label>
+        <input type="number" id="hoursCount" placeholder="مثال: 2" onkeyup="calculatePrice()">
+        
+        <h3 id="totalPriceDisplay">السعر المطلوب: 0</h3>
+        
+        <label>المبلغ المدفوع من الزبون:</label>
+        <input type="number" id="paidAmount" placeholder="المبلغ اللي استلمته" onkeyup="calculateChange()">
+        
+        <h3 id="changeDisplay" style="color: #28a745;">الباقي للزبون: 0</h3>
+        
+        <div class="flex">
+            <button class="success" onclick="createOrder()">تأكيد وبدء الوقت</button>
+            <button class="danger" onclick="cancelOrder()">إلغاء</button>
+        </div>
+    </div>
+
+    <div id="endDayScreen" class="card hidden text-center">
+        <h2>ملخص اليوم</h2>
+        <h3 id="finalTotalDisplay"></h3>
+        <button onclick="resetApp()">بدء يوم جديد</button>
+    </div>
+
+    <script>
+        let price = localStorage.getItem('pricePerHour');
+        let dailyTotal = 0;
+        let sessions = [];
+        let isDayStarted = false;
+        let timerInterval;
+
+        function init() {
+            if (!price) {
+                showScreen('settingsScreen');
+            } else if (!isDayStarted) {
+                showScreen('startDayScreen');
+            } else {
+                showScreen('mainScreen');
+            }
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.card').forEach(el => el.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function saveSettings() {
+            let p = document.getElementById('pricePerHour').value;
+            if(p > 0) {
+                localStorage.setItem('pricePerHour', p);
+                price = p;
+                init();
+            } else {
+                alert("برجاء إدخال سعر صحيح");
+            }
+        }
+
+        function startDay() {
+            isDayStarted = true;
+            dailyTotal = 0;
+            sessions = [];
+            showScreen('mainScreen');
+            startGlobalTimer();
+        }
+
+        function showNewOrderScreen() {
+            document.getElementById('deviceNum').value = '';
+            document.getElementById('hoursCount').value = '';
+            document.getElementById('paidAmount').value = '';
+            document.getElementById('totalPriceDisplay').innerText = `السعر المطلوب: 0`;
+            document.getElementById('changeDisplay').innerText = `الباقي للزبون: 0`;
+            showScreen('newOrderScreen');
+        }
+
+        function calculatePrice() {
+            let hours = document.getElementById('hoursCount').value;
+            let total = hours * price;
+            document.getElementById('totalPriceDisplay').innerText = `السعر المطلوب: ${total}`;
+            return total;
+        }
+
+        function calculateChange() {
+            let total = calculatePrice();
+            let paid = document.getElementById('paidAmount').value;
+            let change = paid - total;
+            document.getElementById('changeDisplay').innerText = `الباقي للزبون: ${change >= 0 ? change : 0}`;
+        }
+
+        function createOrder() {
+            let device = document.getElementById('deviceNum').value;
+            let hours = document.getElementById('hoursCount').value;
+            let paid = document.getElementById('paidAmount').value;
+            let total = hours * price;
+
+            if(!device || !hours || paid < total) {
+                alert("تأكد من إدخال البيانات وأن المبلغ المدفوع يغطي السعر!");
+                return;
+            }
+
+            dailyTotal += total;
+            let endTime = new Date().getTime() + (hours * 60 * 60 * 1000); // الساعات بالملي ثانية
+            // يمكنك تغيير السطر السابق إلى (hours * 60 * 1000) للتجربة بالدقائق بدل الساعات
+
+            sessions.push({ device: device, endTime: endTime, notified: false });
+            
+            showScreen('mainScreen');
+            renderSessions();
+        }
+
+        function cancelOrder() {
+            showScreen('mainScreen');
+        }
+
+        function renderSessions() {
+            let container = document.getElementById('activeSessions');
+            container.innerHTML = '';
+            let now = new Date().getTime();
+
+            sessions.forEach((session, index) => {
+                let timeLeft = session.endTime - now;
+                let isFinished = timeLeft <= 0;
+
+                if (isFinished && !session.notified) {
+                    alert(`⏰ انتهى الوقت لجهاز رقم: ${session.device}`);
+                    session.notified = true;
+                }
+
+                let timeString = isFinished ? "انتهى الوقت!" : formatTime(timeLeft);
+                
+                container.innerHTML += `
+                    <div class="session-card ${isFinished ? 'finished' : ''}">
+                        <strong>جهاز رقم: ${session.device}</strong>
+                        <p>الوقت المتبقي: <span style="font-weight:bold; font-size:18px;">${timeString}</span></p>
+                        ${isFinished ? `<button class="danger" onclick="removeSession(${index})">إغلاق الجهاز</button>` : ''}
+                    </div>
+                `;
+            });
+        }
+
+        function removeSession(index) {
+            sessions.splice(index, 1);
+            renderSessions();
+        }
+
+        function formatTime(ms) {
+            let hours = Math.floor((ms % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            let minutes = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
+            let seconds = Math.floor((ms % (1000 * 60)) / 1000);
+            return `${hours}س : ${minutes}د : ${seconds}ث`;
+        }
+
+        function startGlobalTimer() {
+            if(timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if(isDayStarted && sessions.length > 0) {
+                    renderSessions();
+                }
+            }, 1000);
+        }
+
+        function endDay() {
+            if(confirm("هل أنت متأكد من إنهاء اليوم؟")) {
+                isDayStarted = false;
+                clearInterval(timerInterval);
+                document.getElementById('finalTotalDisplay').innerText = `إجمالي إيرادات اليوم: ${dailyTotal} `;
+                showScreen('endDayScreen');
+            }
+        }
+
+        function resetApp() {
+            init();
+        }
+
+        // تشغيل التطبيق
+        init();
+    </script>
+</body>
+</html>
